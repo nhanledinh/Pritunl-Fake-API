@@ -8,14 +8,14 @@ import argparse
 originalApiServer = 'app.pritunl.com'
 originalAuthServer = 'auth.pritunl.com'
 defaultApiServer = 'pritunl-api.simonmicro.de'
-searchIn = [*glob.glob('/usr/lib/python3*'), '/usr/lib/pritunl/', '/usr/share/pritunl/www/', '/usr/lib/pritunl/', '/usr/share/pritunl/www/']
+searchIn = list(dict.fromkeys([*glob.glob('/usr/lib/python3*'), '/usr/lib/pritunl/', '/usr/share/pritunl/www/']))
 
-print("  ____       _ _               _   _____     _             _    ____ ___ ")
-print(" |  _ \ _ __(_) |_ _   _ _ __ | | |  ___|_ _| | _____     / \  |  _ \_ _|")
-print(" | |_) | '__| | __| | | | '_ \| | | |_ / _` | |/ / _ \   / _ \ | |_) | | ")
-print(" |  __/| |  | | |_| |_| | | | | | |  _| (_| |   <  __/  / ___ \|  __/| | ")
-print(" |_|   |_|  |_|\__|\__,_|_| |_|_| |_|  \__,_|_|\_\___| /_/   \_\_|  |___|")
-print("                                                                         ")
+print(r"  ____       _ _               _   _____     _             _    ____ ___ ")
+print(r" |  _ \ _ __(_) |_ _   _ _ __ | | |  ___|_ _| | _____     / \  |  _ \_ _|")
+print(r" | |_) | '__| | __| | | | '_ \| | | |_ / _` | |/ / _ \   / _ \ | |_) | | ")
+print(r" |  __/| |  | | |_| |_| | | | | | |  _| (_| |   <  __/  / ___ \|  __/| | ")
+print(r" |_|   |_|  |_|\__|\__,_|_| |_|_| |_|  \__,_|_|\_\___| /_/   \_\_|  |___|")
+print(r"                                                                         ")
 
 sel = None
 interactive = True
@@ -47,22 +47,26 @@ def doTheReplace(fromApiStr, toApiStr, fromAuthStr, toAuthStr):
         print(f'[{i+1}/{len(searchIn)}] Replacing in {searchIn[i]}...')
         for p, d, f in os.walk(searchIn[i]):
             for ff in f:
+                filePath = os.path.join(p, ff)
+                # Skip symlinks (incl. broken ones, e.g. googleapiclient's "documents/*") and non-regular files
+                if os.path.islink(filePath) or not os.path.isfile(filePath):
+                    continue
                 try:
-                    fh = open(os.path.join(p, ff), 'r')
-                    lines = fh.read()
-                    fh.close()
+                    with open(filePath, 'r', encoding='utf-8') as fh:
+                        lines = fh.read()
                     newLines = lines.replace(fromApiStr, toApiStr)
                     newLines = newLines.replace(fromAuthStr, toAuthStr)
                     # Special case for changes from c1772d9b3268f91de409ad552e3d4d54d5ae1125
                     newLines = newLines.replace(base64.b64encode(f'https://{fromApiStr}/subscription'.encode()).decode(), base64.b64encode(f'https://{toApiStr}/subscription'.encode()).decode())
                     if newLines != lines:
+                        with open(filePath, 'w', encoding='utf-8') as fh:
+                            fh.write(newLines)
                         numFiles += 1
-                        fh = open(os.path.join(p, ff), 'w')
-                        fh.writelines(newLines)
-                        fh.close()
                 except UnicodeDecodeError:
                     # Brrr - binary files...
                     pass
+                except OSError as e:
+                    print(f'  [!] Skipping {filePath}: {e}')
     print(f'Modified {numFiles} files in {len(searchIn)} paths.')
 
 if sel == 'I':
